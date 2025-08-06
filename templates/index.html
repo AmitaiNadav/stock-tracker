@@ -1,0 +1,175 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>Your Investments</title>
+  <!-- Bootstrap CSS -->
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.min.css" rel="stylesheet">
+  <!-- Chart.js -->
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <style>
+    body {
+      padding: 2rem;
+      background-color: #f8f9fa;
+    }
+
+    .gain-positive {
+      color: green;
+      font-weight: bold;
+    }
+
+    .gain-negative {
+      color: red;
+      font-weight: bold;
+    }
+
+    #spinner {
+      display: none;
+    }
+
+    canvas {
+      margin-top: 2rem;
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <h1 class="text-center">Your Investments</h1>
+
+    <div class="mb-4">
+      <label for="categorySelect" class="form-label">Select Category:</label>
+      <select id="categorySelect" class="form-select" onchange="fetchCategoryData()">
+        {% for category in categories %}
+          <option value="{{ category }}">{{ category }}</option>
+        {% endfor %}
+      </select>
+    </div>
+
+    <!-- Spinner -->
+    <div class="text-center" id="spinner">
+      <div class="spinner-border text-primary" role="status"></div>
+      <p>Loading data...</p>
+    </div>
+
+    <div id="result"></div>
+    <div id="timestamp" class="text-end text-muted mt-2"></div>
+    <canvas id="portfolioChart"></canvas>
+  </div>
+
+  <!-- Bootstrap JS -->
+  <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/js/bootstrap.bundle.min.js"></script>
+  <script>
+    let chart;  // global chart instance
+
+    async function fetchCategoryData() {
+      document.getElementById("spinner").style.display = "block";
+      document.getElementById("result").innerHTML = "";
+      document.getElementById("timestamp").innerText = "";
+      if (chart) {
+        chart.destroy();
+      }
+
+      const category = document.getElementById("categorySelect").value;
+      const response = await fetch('/category', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ category })
+      });
+
+      const data = await response.json();
+
+      document.getElementById("spinner").style.display = "none";
+
+      const now = new Date();
+      document.getElementById("timestamp").innerText = `Last updated: ${now.toLocaleString()}`;
+
+      let html = `
+        <table class="table table-bordered table-striped mt-3">
+          <thead class="table-dark">
+            <tr>
+              <th>Ticker</th>
+              <th>Avg Price</th>
+              <th>Live Price</th>
+              <th>Invested</th>
+              <th>Current</th>
+              <th>Gain %</th>
+            </tr>
+          </thead>
+          <tbody>`;
+
+      const labels = [];
+      const investedData = [];
+      const currentData = [];
+
+      data.stocks.forEach(stock => {
+        const gainClass = stock.gain >= 0 ? "gain-positive" : "gain-negative";
+
+        html += `<tr>
+          <td>${stock.ticker}</td>
+          <td>${stock.avg_price}</td>
+          <td>${stock.live_price}</td>
+          <td>${stock.invested}</td>
+          <td>${stock.current}</td>
+          <td class="${gainClass}">${stock.gain}%</td>
+        </tr>`;
+
+        labels.push(stock.ticker);
+        investedData.push(stock.invested);
+        currentData.push(stock.current);
+      });
+
+      html += `</tbody>
+        <tfoot class="table-secondary fw-bold">
+          <tr>
+            <td>Total</td><td></td><td></td>
+            <td>${data.total_invested}</td>
+            <td>${data.current_value}</td>
+            <td>${data.total_gain}%</td>
+          </tr>
+        </tfoot>
+      </table>`;
+
+      document.getElementById("result").innerHTML = html;
+
+      // Draw chart
+      const ctx = document.getElementById('portfolioChart').getContext('2d');
+      chart = new Chart(ctx, {
+        type: 'bar',
+        data: {
+          labels: labels,
+          datasets: [
+            {
+              label: 'Invested',
+              data: investedData,
+              backgroundColor: 'rgba(54, 162, 235, 0.6)'
+            },
+            {
+              label: 'Current Value',
+              data: currentData,
+              backgroundColor: 'rgba(75, 192, 192, 0.6)'
+            }
+          ]
+        },
+        options: {
+          responsive: true,
+          scales: {
+            y: {
+              beginAtZero: true,
+              title: {
+                display: true,
+                text: 'Amount ($)'
+              }
+            }
+          },
+          plugins: {
+            title: {
+              display: true,
+              text: 'Portfolio Overview by Stock'
+            }
+          }
+        }
+      });
+    }
+  </script>
+</body>
+</html>
